@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Universal AI Chat</title>
+    
+    <script src="https://cdn.tailwindcss.com?plugins=typography"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        gemini: {
+                            bgLight: '#f0f4f9',
+                            bgDark: '#131314',
+                            sidebarLight: '#e9eef6',
+                            sidebarDark: '#1e1f20',
+                            userBubbleLight: '#e3e3e3',
+                            userBubbleDark: '#303030'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+    <style>
+        /* Custom scrollbar for webkit */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background-color: rgba(156, 163, 175, 0.5); border-radius: 4px; }
+        .dark ::-webkit-scrollbar-thumb { background-color: rgba(75, 85, 99, 0.5); }
+        
+        /* Hide scrollbar for sidebar but allow scroll */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        /* Prose customization for markdown */
+        .prose pre { background-color: #1e1e1e !important; color: #d4d4d4 !important; border-radius: 0.5rem; padding: 1rem; overflow-x: auto; }
+        .prose code { color: #ef4444; background: rgba(150, 150, 150, 0.2); padding: 0.2rem 0.4rem; border-radius: 0.25rem; font-size: 0.875em; }
+        .prose pre code { color: inherit; background: transparent; padding: 0; }
+    </style>
+</head>
+<body class="bg-gemini-bgLight dark:bg-gemini-bgDark text-gray-900 dark:text-gray-100 transition-colors duration-300 font-sans antialiased text-base">
+
+    <div id="loading" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-white dark:bg-gray-900">
+        <div class="w-12 h-12 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mb-4"></div>
+        <div class="text-xl font-semibold text-gray-700 dark:text-gray-300">Loading App...</div>
+    </div>
+
+    <div class="flex min-h-[100dvh] relative overflow-hidden">
+        
+        <div id="sidebar-overlay" class="fixed inset-0 bg-black/50 z-30 hidden md:hidden transition-opacity" onclick="toggleSidebar()"></div>
+
+        <aside id="sidebar" class="fixed md:sticky top-0 left-0 w-72 h-[100dvh] bg-gemini-sidebarLight dark:bg-gemini-sidebarDark transform -translate-x-full md:translate-x-0 transition-transform duration-300 z-40 flex flex-col border-r border-gray-200 dark:border-gray-800">
+            <div class="p-4 flex items-center justify-between">
+                <button onclick="createNewChat()" class="flex-1 bg-white dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200 py-3 px-4 rounded-full shadow-sm flex items-center gap-2 transition-colors">
+                    <i class="fa-solid fa-plus"></i>
+                    <span class="font-medium">New chat</span>
+                </button>
+                <button onclick="toggleSidebar()" class="md:hidden ml-2 p-2 text-gray-600 dark:text-gray-400">
+                    <i class="fa-solid fa-xmark text-xl"></i>
+                </button>
+            </div>
+            
+            <div class="px-4 py-2 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Recent</div>
+            <div id="chat-list" class="flex-1 overflow-y-auto no-scrollbar px-2 space-y-1">
+                </div>
+
+            <div class="p-4 border-t border-gray-200 dark:border-gray-800 space-y-2">
+                <button onclick="toggleDarkMode()" class="w-full text-left px-4 py-2 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-800 text-sm font-medium flex items-center gap-3">
+                    <i id="theme-icon" class="fa-solid fa-moon w-5"></i>
+                    <span id="theme-text">Dark Mode</span>
+                </button>
+                <button onclick="openSettings()" class="w-full text-left px-4 py-2 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-800 text-sm font-medium flex items-center gap-3">
+                    <i class="fa-solid fa-gear w-5"></i>
+                    Settings
+                </button>
+                <button onclick="openSystemPrompt()" class="w-full text-left px-4 py-2 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-800 text-sm font-medium flex items-center gap-3">
+                    <i class="fa-solid fa-robot w-5"></i>
+                    System Prompt
+                </button>
+            </div>
+        </aside>
+
+        <main class="flex-1 flex flex-col min-w-0 min-h-[100dvh]">
+            <header class="sticky top-0 z-20 bg-gemini-bgLight/90 dark:bg-gemini-bgDark/90 backdrop-blur-sm p-3 flex items-center gap-3 md:hidden">
+                <button onclick="toggleSidebar()" class="p-2 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-800 rounded-full">
+                    <i class="fa-solid fa-bars text-xl"></i>
+                </button>
+                <span class="font-semibold text-lg text-gray-800 dark:text-gray-200 truncate" id="mobile-header-title">Universal AI</span>
+            </header>
+
+            <div id="chat-container" class="flex-1 overflow-y-auto p-4 md:p-8 pb-32 scroll-smooth flex flex-col gap-6">
+                <div id="empty-state" class="m-auto text-center flex flex-col items-center justify-center opacity-50">
+                    <i class="fa-regular fa-comments text-6xl mb-4"></i>
+                    <h2 class="text-2xl font-semibold mb-2">How can I help you today?</h2>
+                    <p class="text-sm">Start typing, generate an image, or use speech-to-text!</p>
+                </div>
+                </div>
+
+            <div class="sticky bottom-0 z-20 bg-gemini-bgLight dark:bg-gemini-bgDark p-3 md:p-6 pb-6 md:pb-8 flex justify-center w-full">
+                <div class="w-full max-w-4xl relative bg-white dark:bg-[#1e1f20] rounded-3xl shadow-[0_0_15px_rgba(0,0,0,0.05)] dark:shadow-[0_0_15px_rgba(0,0,0,0.5)] border border-gray-100 dark:border-gray-700 flex flex-col">
+                    <textarea id="user-input" rows="1" class="w-full bg-transparent resize-none py-4 px-5 pr-32 outline-none text-gray-900 dark:text-gray-100 placeholder-gray-500 dark:placeholder-gray-400 max-h-48 overflow-y-auto" placeholder="Ask anything, type /image to generate..."></textarea>
+                    
+                    <div class="absolute bottom-2 right-2 flex items-center gap-1">
+                        <button id="btn-mic" onclick="toggleSpeech()" class="p-2.5 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full transition-colors" title="Live Speech">
+                            <i class="fa-solid fa-microphone"></i>
+                        </button>
+                        <button onclick="generateImagePrompt()" class="p-2.5 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full transition-colors" title="Generate Image">
+                            <i class="fa-solid fa-image"></i>
+                        </button>
+                        <button id="btn-send" onclick="sendMessage()" class="p-2.5 text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded-full transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                            <i class="fa-solid fa-paper-plane"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <div id="modal-settings" class="fixed inset-0 bg-black/50 z-50 hidden items-center justify-center p-4">
+        <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-xl w-full max-w-md p-6 border border-gray-200 dark:border-gray-700">
+            <h2 class="text-xl font-bold mb-4">Settings</h2>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium mb-1">OpenRouter API Key <span class="text-red-500">*</span></label>
+                    <input type="password" id="input-api-key" class="w-full p-2.5 bg-gray-50 dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg outline-none focus:border-blue-500" placeholder="sk-or-v1-...">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium mb-1">Model Name</label>
+                    <input type="text" id="input-model" class="w-full p-2.5 bg-gray-50 dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg outline-none focus:border-blue-500" value="deepseek/deepseek-r1:free">
+                </div>
+            </div>
+            <div class="mt-6 flex justify-end gap-3">
+                <button onclick="closeModals()" class="px-4 py-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 font-medium">Cancel</button>
+                <button onclick="saveSettings()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-system" class="fixed inset-0 bg-black/50 z-50 hidden items-center justify-center p-4">
+        <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-xl w-full max-w-lg p-6 border border-gray-200 dark:border-gray-700">
+            <h2 class="text-xl font-bold mb-4">System Prompt</h2>
+            <p class="text-sm text-gray-500 dark:text-gray-400 mb-3">Define instructions to guide the AI's behavior across all conversations.</p>
+            <textarea id="input-system" rows="6" class="w-full p-3 bg-gray-50 dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg outline-none focus:border-blue-500 resize-y" placeholder="You are a helpful assistant..."></textarea>
+            <div class="mt-6 flex justify-end gap-3">
+                <button onclick="closeModals()" class="px-4 py-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 font-medium">Cancel</button>
+                <button onclick="saveSystemPrompt()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // State Management
+        let appState = {
+            chats: [],
+            currentChatId: null,
+            settings: {
+                apiKey: '',
+                model: 'deepseek/deepseek-r1:free',
+                systemPrompt: 'You are a highly capable AI assistant.',
+                darkMode: false
+            }
+        };
+
+        let isGenerating = false;
+        let abortController = null;
+
+        // Speech Recognition Setup
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        let recognition = null;
+        let isRecording = false;
+
+        if (SpeechRecognition) {
+            recognition = new SpeechRecognition();
+            recognition.continuous = false;
+            recognition.interimResults = true;
+            recognition.lang = 'en-US';
+
+            recognition.onstart = () => {
+                isRecording = true;
+                const micBtn = document.getElementById('btn-mic');
+                micBtn.classList.add('text-red-500', 'animate-pulse');
+                micBtn.classList.remove('text-gray-500');
+            };
+
+            recognition.onresult = (event) => {
+                let interimTranscript = '';
+                let finalTranscript = '';
+                for (let i = event.resultIndex; i < event.results.length; ++i) {
+                    if (event.results[i].isFinal) {
+                        finalTranscript += event.results[i][0].transcript;
+                    } else {
+                        interimTranscript += event.results[i][0].transcript;
+                    }
+                }
+                const inputElement = document.getElementById('user-input');
+                // Store cursor position and base text safely
+                if (finalTranscript) {
+                    inputElement.value += (inputElement.value ? ' ' : '') + finalTranscript;
+                    autoResizeInput();
+                }
+            };
+
+            recognition.onend = () => {
+                isRecording = false;
+                const micBtn = document.getElementById('btn-mic');
+                micBtn.classList.remove('text-red-500', 'animate-pulse');
+                micBtn.classList.add('text-gray-500');
+            };
+            
+            recognition.onerror = (e) => {
+                console.error("Speech Recognition Error:", e.error);
+                isRecording = false;
+            };
+        } else {
+            document.getElementById('btn-mic').style.display = 'none';
+        }
+
+        function toggleSpeech() {
+            if (!recognition) return alert("Speech recognition is not supported in this browser.");
+            if (isRecording) {
+                recognition.stop();
+            } else {
+                recognition.start();
+            }
+        }
+
+        // Initialization
+        function init() {
+            try {
+                loadData();
+                applyTheme();
+                renderChats();
+                
+                if (appState.chats.length > 0) {
+                    selectChat(appState.chats[0].id);
+                } else {
+                    createNewChat();
+                }
+
+                setupEventListeners();
+            } catch (error) {
+                console.error("Initialization Error:", error);
+            } finally {
+                // Hide Loader safely
+                const loader = document.getElementById('loading');
+                if (loader) {
+                    loader.style.opacity = '0';
+                    setTimeout(() => loader.style.display = 'none', 300);
+                }
+            }
+        }
+
+        function setupEventListeners() {
+            const userInput = document.getElementById('user-input');
+            userInput.addEventListener('input', autoResizeInput);
+            userInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    sendMessage();
+                }
+            });
+
+            // Close modals on escape
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') closeModals();
+            });
+        }
+
+        function autoResizeInput() {
+            const input = document.getElementById('user-input');
+            input.style.height = 'auto';
+            input.style.height = (input.scrollHeight < 192 ? input.scrollHeight : 192) + 'px'; // Max 48 rem
+        }
+
+        // Data Management
+        function loadData() {
+            if (!window.localStorage) return;
+            const savedState = localStorage.getItem('gemini_clone_chats');
+            const savedSettings = localStorage.getItem('gemini_clone_settings');
+
+            if (savedState) {
+                try {
+                    appState.chats = JSON.parse(savedState) || [];
+                } catch (e) { console.error("Error parsing chats", e); }
+            }
+            if (savedSettings) {
+                try {
+                    const parsed = JSON.parse(savedSettings);
+                    appState.settings = { ...appState.settings, ...parsed };
+                } catch (e) { console.error("Error parsing settings", e); }
+            }
+        }
+
+        function saveData() {
+            if (!window.localStorage) return;
+            localStorage.setItem('gemini_clone_chats', JSON.stringify(appState.chats));
+            localStorage.setItem('gemini_clone_settings', JSON.stringify(appState.settings));
+        }
+
+        // UI toggles
+        function toggleSidebar() {
+            const sidebar = document.getElementById('sidebar');
+            const overlay = document.getElementById('sidebar-overlay');
+            sidebar.classList.toggle('-translate-x-full');
+            overlay.classList.toggle('hidden');
+        }
+
+        function toggleDarkMode() {
+            appState.settings.darkMode = !appState.settings.darkMode;
+            saveData();
+            applyTheme();
+        }
+
+        function applyTheme() {
+            const html = document.documentElement;
+            const icon = document.getElementById('theme-icon');
+            const text = document.getElementById('theme-text');
+
+            if (appState.settings.darkMode) {
+                html.classList.add('dark');
+                html.classList.remove('light');
+                if (icon) { icon.classList.replace('fa-moon', 'fa-sun'); }
+                if (text) { text.textContent = 'Light Mode'; }
+            } else {
+                html.classList.remove('dark');
+                html.classList.add('light');
+                if (icon) { icon.classList.replace('fa-sun', 'fa-moon'); }
+                if (text) { text.textContent = 'Dark Mode'; }
+            }
+        }
+
+        // Modals
+        function openSettings() {
+            document.getElementById('input-api-key').value = appState.settings.apiKey;
+            document.getElementById('input-model').value = appState.settings.model;
+            document.getElementById('modal-settings').classList.replace('hidden', 'flex');
+        }
+
+        function saveSettings() {
+            appState.settings.apiKey = document.getElementById('input-api-key').value.trim();
+            appState.settings.model = document.getElementById('input-model').value.trim() || 'deepseek/deepseek-r1:free';
+            saveData();
+            closeModals();
+        }
+
+        function openSystemPrompt() {
+            document.getElementById('input-system').value = appState.settings.systemPrompt;
+            document.getElementById('modal-system').classList.replace('hidden', 'flex');
+        }
+
+        function saveSystemPrompt() {
+            appState.settings.systemPrompt = document.getElementById('input-system').value.trim();
+            saveData();
+            closeModals();
+        }
+
+        function closeModals() {
+            document.getElementById('modal-settings').classList.replace('flex', 'hidden');
+            document.getElementById('modal-system').classList.replace('flex', 'hidden');
+        }
+
+        // Chat Management
+        function generateId() {
+            return Math.random().toString(36).substring(2, 15);
+        }
+
+        function createNewChat() {
+            const newChat = {
+                id: generateId(),
+                title: 'New Chat',
+                messages: []
+            };
+            appState.chats.unshift(newChat);
+            saveData();
+            renderChats();
+            selectChat(newChat.id);
+            if (window.innerWidth < 768) toggleSidebar(); // Close sidebar on mobile
+        }
+
+        function selectChat(id) {
+            appState.currentChatId = id;
+            renderChats();
+            renderMessages();
+            document.getElementById('mobile-header-title').textContent = getCurrentChat()?.title || 'Universal AI';
+        }
+
+        function getCurrentChat() {
+            return appState.chats.find(c => c.id === appState.currentChatId);
+        }
+
+        function deleteChat(e, id) {
+            e.stopPropagation();
+            if(!confirm("Delete this chat?")) return;
+            appState.chats = appState.chats.filter(c => c.id !== id);
+            if (appState.currentChatId === id) {
+                appState.currentChatId = appState.chats.length > 0 ? appState.chats[0].id : null;
+                if (!appState.currentChatId) createNewChat();
+                else selectChat(appState.currentChatId);
+            }
+            saveData();
+            renderChats();
+        }
+
+        function renameChat(e, id) {
+            e.stopPropagation();
+            const chat = appState.chats.find(c => c.id === id);
+            if (!chat) return;
+            const newTitle = prompt("Rename Chat:", chat.title);
+            if (newTitle && newTitle.trim()) {
+                chat.title = newTitle.trim();
+                saveData();
+                renderChats();
+                if(appState.currentChatId === id) document.getElementById('mobile-header-title').textContent = chat.title;
+            }
+        }
+
+        function renderChats() {
+            const list = document.getElementById('chat-list');
+            list.innerHTML = '';
+            
+            appState.chats.forEach(chat => {
+                const isActive = chat.id === appState.currentChatId;
+                const div = document.createElement('div');
+                div.className = `group flex items-center justify-between p-3 mb-1 rounded-xl cursor-pointer transition-colors ${isActive ? 'bg-blue-100/50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300' : 'hover:bg-gray-200/50 dark:hover:bg-gray-800'}`;
+                div.onclick = () => selectChat(chat.id);
+                
+                div.innerHTML = `
+                    <div class="flex items-center gap-3 overflow-hidden">
+                        <i class="fa-regular fa-message text-sm opacity-70"></i>
+                        <span class="truncate text-sm font-medium ${isActive ? '' : 'text-gray-700 dark:text-gray-300'}">${escapeHTML(chat.title)}</span>
+                    </div>
+                    <div class="hidden group-hover:flex items-center gap-2 pr-1">
+                        <button onclick="renameChat(event, '${chat.id}')" class="opacity-60 hover:opacity-100"><i class="fa-solid fa-pen text-xs"></i></button>
+                        <button onclick="deleteChat(event, '${chat.id}')" class="opacity-60 hover:opacity-100 text-red-500"><i class="fa-solid fa-trash text-xs"></i></button>
+                    </div>
+                `;
+                list.appendChild(div);
+            });
+        }
+
+        // Image Generation Logic via Pollinations.ai (Free client-side compatible endpoint)
+        function generateImagePrompt() {
+            const desc = prompt("Describe the image you want to generate:");
+            if (!desc || !desc.trim()) return;
+            
+            const promptEncoded = encodeURIComponent(desc.trim());
+            const imageUrl = `https://image.pollinations.ai/prompt/${promptEncoded}?nologo=true`;
+            
+            const chat = getCurrentChat();
+            if (!chat) return;
+            
+            // Add User Request
+            chat.messages.push({ role: 'user', content: `/image ${desc}` });
+            
+            // Generate title if it's the first message
+            if (chat.messages.length === 1) {
+                chat.title = `Image: ${desc.substring(0, 20)}...`;
+                renderChats();
+            }
+
+            // Mock AI Response directly providing the image markdown
+            const aiResponseText = `Here is your generated image:\n\n![${escapeHTML(desc)}](${imageUrl})\n\n*(Generated via Pollinations.ai)*`;
+            chat.messages.push({ role: 'assistant', content: aiResponseText });
+            
+            saveData();
+            renderMessages();
+        }
+
+        // Message Rendering & Logic
+        function escapeHTML(str) {
+            return str.replace(/[&<>'"]/g, tag => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
+            }[tag]));
+        }
+
+        function renderMessages() {
+            const container = document.getElementById('chat-container');
+            const emptyState = document.getElementById('empty-state');
+            const chat = getCurrentChat();
+
+            if (!chat || chat.messages.length === 0) {
+                container.innerHTML = '';
+                container.appendChild(emptyState);
+                emptyState.style.display = 'flex';
+                return;
+            }
+
+            emptyState.style.display = 'none';
+            container.innerHTML = '';
+
+            chat.messages.forEach(msg => {
+                const isUser = msg.role === 'user';
+                const wrapper = document.createElement('div');
+                wrapper.className = `flex ${isUser ? 'justify-end' : 'justify-start'} w-full`;
+
+                const bubble = document.createElement('div');
+                if (isUser) {
+                    bubble.className = "max-w-[85%] md:max-w-[70%] bg-gemini-userBubbleLight dark:bg-gemini-userBubbleDark text-gray-900 dark:text-gray-100 px-5 py-3 rounded-3xl rounded-tr-sm whitespace-pre-wrap font-medium";
+                    bubble.textContent = msg.content;
+                } else {
+                    bubble.className = "max-w-full md:max-w-[85%] w-full text-gray-900 dark:text-gray-100 px-2 py-3 prose prose-slate dark:prose-invert prose-p:leading-relaxed prose-pre:p-0";
+                    // Parse markdown securely using marked (assumes marked is globally available via CDN)
+                    bubble.innerHTML = marked.parse(msg.content);
+                }
+
+                wrapper.appendChild(bubble);
+                container.appendChild(wrapper);
+            });
+
+            scrollToBottom();
+        }
+
+        function scrollToBottom() {
+            const container = document.getElementById('chat-container');
+            container.scrollTop = container.scrollHeight;
+        }
+
+        async function sendMessage() {
+            if (isGenerating) {
+                // Allows user to abort current generation
+                if (abortController) abortController.abort();
+                isGenerating = false;
+                document.getElementById('btn-send').innerHTML = '<i class="fa-solid fa-paper-plane"></i>';
+                return;
+            }
+
+            const inputElement = document.getElementById('user-input');
+            const content = inputElement.value.trim();
+            if (!content) return;
+
+            if (!appState.settings.apiKey) {
+                alert("Please configure your OpenRouter API Key in Settings first.");
+                openSettings();
+                return;
+            }
+
+            const chat = getCurrentChat();
+            if (!chat) return;
+
+            // Handle special /image command intercept
+            if (content.toLowerCase().startsWith('/image ')) {
+                inputElement.value = '';
+                inputElement.style.height = 'auto';
+                const desc = content.substring(7);
+                const imageUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(desc)}?nologo=true`;
+                chat.messages.push({ role: 'user', content: content });
+                chat.messages.push({ role: 'assistant', content: `![${escapeHTML(desc)}](${imageUrl})` });
+                saveData();
+                renderMessages();
+                return;
+            }
+
+            // Normal Flow
+            chat.messages.push({ role: 'user', content });
+            
+            // Auto Title on first msg
+            if (chat.messages.length === 1) {
+                chat.title = content.length > 30 ? content.substring(0, 30) + '...' : content;
+                renderChats();
+                document.getElementById('mobile-header-title').textContent = chat.title;
+            }
+
+            inputElement.value = '';
+            inputElement.style.height = 'auto';
+            renderMessages();
+            
+            await fetchAIResponse(chat);
+        }
+
+        async function fetchAIResponse(chat) {
+            isGenerating = true;
+            const btnSend = document.getElementById('btn-send');
+            btnSend.innerHTML = '<i class="fa-solid fa-stop text-red-500"></i>';
+
+            // Prepare Payload
+            const messagesPayload = [
+                { role: 'system', content: appState.settings.systemPrompt },
+                ...chat.messages.map(m => ({ role: m.role, content: m.content }))
+            ];
+
+            // Create placeholder for AI message
+            const container = document.getElementById('chat-container');
+            const wrapper = document.createElement('div');
+            wrapper.className = "flex justify-start w-full";
+            const bubble = document.createElement('div');
+            bubble.className = "max-w-full md:max-w-[85%] w-full text-gray-900 dark:text-gray-100 px-2 py-3 prose prose-slate dark:prose-invert prose-p:leading-relaxed";
+            bubble.innerHTML = '<div class="flex gap-1 items-center h-6"><span class="w-2 h-2 bg-gray-400 rounded-full animate-bounce"></span><span class="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style="animation-delay: 0.2s"></span><span class="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style="animation-delay: 0.4s"></span></div>';
+            
+            wrapper.appendChild(bubble);
+            container.appendChild(wrapper);
+            scrollToBottom();
+
+            abortController = new AbortController();
+
+            try {
+                const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${appState.settings.apiKey}`,
+                        'Content-Type': 'application/json',
+                        'HTTP-Referer': window.location.href, // Recommended by OpenRouter
+                        'X-Title': 'Universal AI Chat'
+                    },
+                    body: JSON.stringify({
+                        model: appState.settings.model,
+                        messages: messagesPayload,
+                        stream: true
+                    }),
+                    signal: abortController.signal
+                });
+
+                if (!response.ok) {
+                    const errData = await response.json();
+                    throw new Error(errData.error?.message || `HTTP error! status: ${response.status}`);
+                }
+
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder("utf-8");
+                let aiFullText = '';
+                bubble.innerHTML = ''; // clear loading dots
+
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+
+                    const chunk = decoder.decode(value, { stream: true });
+                    const lines = chunk.split('\n');
+
+                    for (const line of lines) {
+                        const trimmedLine = line.trim();
+                        if (trimmedLine.startsWith('data: ') && trimmedLine !== 'data: [DONE]') {
+                            try {
+                                const dataObj = JSON.parse(trimmedLine.substring(6));
+                                const delta = dataObj.choices[0]?.delta?.content || '';
+                                if (delta) {
+                                    aiFullText += delta;
+                                    // Parse incremental markdown
+                                    bubble.innerHTML = marked.parse(aiFullText);
+                                    scrollToBottom();
+                                }
+                            } catch (e) {
+                                // Silent catch for incomplete JSON chunks
+                            }
+                        }
+                    }
+                }
+
+                // Final save
+                chat.messages.push({ role: 'assistant', content: aiFullText });
+                saveData();
+
+            } catch (error) {
+                if (error.name === 'AbortError') {
+                    bubble.innerHTML += '<br/><span class="text-sm text-red-500">[Generation stopped by user]</span>';
+                    chat.messages.push({ role: 'assistant', content: bubble.innerText });
+                    saveData();
+                } else {
+                    bubble.innerHTML = `<span class="text-red-500 font-medium">Error: ${escapeHTML(error.message)}</span>`;
+                    console.error("OpenRouter API Error:", error);
+                }
+            } finally {
+                isGenerating = false;
+                btnSend.innerHTML = '<i class="fa-solid fa-paper-plane"></i>';
+            }
+        }
+
+        // Run application
+        window.addEventListener('load', init);
+    </script>
+</body>
+</html>
